@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fin Retrospective Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface2: #f0efe9;
+    --border: #e2e0d8;
+    --border2: #cccac0;
+    --text: #1a1917;
+    --text2: #6b6860;
+    --text3: #9e9c96;
+    --green: #0F6E56;
+    --green-bg: #E1F5EE;
+    --green-border: #1D9E75;
+    --blue: #185FA5;
+    --blue-bg: #E6F1FB;
+    --blue-border: #378ADD;
+    --red: #993C1D;
+    --red-bg: #FAECE7;
+    --red-border: #D85A30;
+    --purple: #534AB7;
+    --purple-bg: #EEEDFE;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Layout */
+  .shell { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .main { flex: 1; padding: 2rem; max-width: 860px; }
+
+  /* Sidebar */
+  .sidebar-logo {
+    padding: 1.25rem 1.25rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-logo h1 { font-size: 13px; font-weight: 600; color: var(--text); }
+  .sidebar-logo p { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  .sidebar-nav { padding: .5rem 0; flex: 1; }
+  .nav-section { padding: .75rem 1.25rem .25rem; font-size: 10px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .08em; }
+  .nav-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 1.25rem; font-size: 13px; color: var(--text2);
+    cursor: pointer; border: none; background: none; width: 100%; text-align: left;
+    border-radius: 0; transition: background .1s, color .1s;
+  }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active { background: var(--surface2); color: var(--text); font-weight: 500; }
+  .nav-item .dot {
+    width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+    background: var(--border2);
+  }
+  .nav-item .dot.ready { background: var(--green); }
+  .nav-item .dot.new { background: var(--purple); }
+
+  .sidebar-actions { padding: .75rem 1.25rem 1rem; border-top: 1px solid var(--border); }
+  .sidebar-btn {
+    width: 100%; padding: 7px 12px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border2); border-radius: var(--radius);
+    background: none; color: var(--text2); cursor: pointer; margin-bottom: 6px;
+    text-align: left; transition: background .1s;
+  }
+  .sidebar-btn:hover { background: var(--surface2); }
+  .sidebar-btn.primary {
+    background: var(--text); color: #fff; border-color: var(--text);
+  }
+  .sidebar-btn.primary:hover { opacity: .88; }
+
+  /* Panes */
+  .pane { display: none; }
+  .pane.on { display: block; }
+
+  /* Page header */
+  .page-hdr { margin-bottom: 1.75rem; }
+  .page-hdr h2 { font-size: 22px; font-weight: 500; margin-bottom: 4px; }
+  .page-hdr p { font-size: 13px; color: var(--text2); }
+
+  /* Metric cards */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 1.75rem; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .metric .lb { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
+  .metric .vl { font-size: 24px; font-weight: 500; color: var(--text); }
+  .metric .sb { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+  /* Charts */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.75rem; }
+  .chart-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px; }
+  .chart-box h3 { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 12px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .bar-label { font-size: 12px; color: var(--text2); width: 80px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; }
+  .bar-val { font-size: 11px; color: var(--text3); width: 28px; text-align: right; flex-shrink: 0; }
+
+  /* Project list */
+  .project-list { display: flex; flex-direction: column; gap: 6px; }
+  .project-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s;
+  }
+  .project-card:hover { border-color: var(--border2); box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .project-card .pc-name { font-size: 14px; font-weight: 500; margin-bottom: 2px; }
+  .project-card .pc-meta { font-size: 12px; color: var(--text2); }
+  .project-card .pc-right { display: flex; align-items: center; gap: 8px; }
+
+  /* Badges */
+  .badge { font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 999px; }
+  .badge-green { background: var(--green-bg); color: var(--green); }
+  .badge-blue { background: var(--blue-bg); color: var(--blue); }
+  .badge-purple { background: var(--purple-bg); color: var(--purple); }
+  .badge-gray { background: var(--surface2); color: var(--text2); }
+
+  /* Progress bar */
+  .prog-wrap { margin-bottom: 1rem; }
+  .prog-bar { height: 3px; background: var(--surface2); border-radius: 2px; overflow: hidden; margin-bottom: 6px; }
+  .prog-fill { height: 100%; background: var(--purple); border-radius: 2px; transition: width .4s; }
+  .prog-label { display: flex; justify-content: space-between; align-items: center; }
+  .prog-label span { font-size: 11px; color: var(--text3); }
+
+  /* Generate box */
+  .gen-box {
+    background: var(--surface); border: 1px dashed var(--border2); border-radius: var(--radius-lg);
+    padding: 2.5rem; text-align: center; margin-top: .5rem;
+  }
+  .gen-box p { font-size: 13px; color: var(--text2); margin-bottom: 1.25rem; line-height: 1.6; }
+  .btn-primary {
+    display: inline-block; padding: 9px 20px; font-size: 13px; font-weight: 500;
+    background: var(--text); color: #fff; border: none; border-radius: var(--radius);
+    cursor: pointer; transition: opacity .15s;
+  }
+  .btn-primary:hover { opacity: .85; }
+  .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Log box */
+  .log-box {
+    background: var(--surface2); border-radius: var(--radius); padding: 10px 12px;
+    font-size: 11px; font-family: 'SF Mono', 'Fira Code', monospace; line-height: 1.7;
+    max-height: 140px; overflow-y: auto; margin-top: .75rem; color: var(--text2);
+    display: none;
+  }
+  .log-box.show { display: block; }
+  .log-ok { color: var(--green); }
+  .log-err { color: var(--red); }
+
+  /* Project detail */
+  .back-link {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; color: var(--text2); cursor: pointer; margin-bottom: 1.25rem;
+    background: none; border: none; padding: 0;
+  }
+  .back-link:hover { color: var(--text); }
+  .back-link svg { width: 14px; height: 14px; }
+
+  /* Tier tabs */
+  .tier-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+  .tier-tab {
+    padding: 8px 16px; font-size: 13px; background: none; border: none;
+    border-bottom: 2px solid transparent; cursor: pointer; color: var(--text2);
+    margin-bottom: -1px; font-weight: 400; transition: color .1s;
+  }
+  .tier-tab:hover { color: var(--text); }
+  .tier-tab.tc.active { color: var(--green); border-bottom-color: var(--green); font-weight: 500; }
+  .tier-tab.th.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 500; }
+  .tier-tab.te.active { color: var(--red); border-bottom-color: var(--red); font-weight: 500; }
+  .tier-tab.tp.active { color: #8B3FA8; border-bottom-color: #8B3FA8; font-weight: 500; }
+  .tier-tab.tc { color: #2c7a62; }
+  .tier-tab.th { color: #2567a8; }
+  .tier-tab.te { color: #a04520; }
+  .tier-tab.tp { color: #8B3FA8; }
+
+  .tier-pane { display: none; }
+  .tier-pane.on { display: block; }
+
+  /* Tier banner */
+  .tier-banner {
+    border-left: 3px solid; padding: 10px 14px; border-radius: 0 var(--radius) var(--radius) 0;
+    margin-bottom: 1.5rem; font-size: 12px; line-height: 1.5;
+  }
+  .tb-c { border-color: var(--green-border); background: var(--green-bg); color: #085041; }
+  .tb-h { border-color: var(--blue-border); background: var(--blue-bg); color: #0C447C; }
+  .tb-e { border-color: var(--red-border); background: var(--red-bg); color: #712B13; }
+  .tb-p { border-color: #8B3FA8; background: #F5EBF8; color: #5E2A75; }
+
+  /* Edit controls */
+  .report-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: .75rem; }
+  .regen-status { font-size: 11px; color: var(--text3); margin-right: auto; }
+  .edit-toggle-btn {
+    font-size: 11px; padding: 4px 11px; border: 1px solid var(--border2); border-radius: 6px;
+    background: none; cursor: pointer; color: var(--text2);
+  }
+  .edit-toggle-btn:hover { background: var(--surface2); color: var(--text); }
+  .report-edit-area {
+    width: 100%; min-height: 300px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px;
+    line-height: 1.7; padding: 1rem; border: 1px solid var(--border2); border-radius: var(--radius);
+    background: var(--surface); color: var(--text); resize: vertical; outline: none;
+  }
+  .report-edit-area:focus { border-color: var(--text); }
+  .edit-actions { display: flex; gap: 8px; margin-top: .75rem; }
+  .btn-secondary {
+    padding: 9px 20px; font-size: 13px; font-weight: 500; background: none;
+    color: var(--text2); border: 1px solid var(--border2); border-radius: var(--radius); cursor: pointer;
+  }
+  .btn-secondary:hover { background: var(--surface2); }
+
+  /* Report body */
+  .report { max-width: 680px; }
+  .report-section { margin-bottom: 1.75rem; }
+  .report-section-title {
+    font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    padding-bottom: .5rem; border-bottom: 1px solid var(--border); margin-bottom: .8rem;
+  }
+  .rs-c .report-section-title { color: var(--green); }
+  .rs-h .report-section-title { color: var(--blue); }
+  .rs-e .report-section-title { color: var(--red); }
+  .rs-p .report-section-title { color: #8B3FA8; }
+  .report-section p { font-size: 14px; line-height: 1.75; color: var(--text); margin-bottom: .7rem; }
+  .report-section p:last-child { margin-bottom: 0; }
+
+  /* Cross-show */
+  .section-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .07em; margin: 1.5rem 0 .6rem; }
+  .narrative-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 1.25rem 1.5rem; font-size: 14px; line-height: 1.8; white-space: pre-wrap;
+    margin-bottom: 1rem;
+  }
+  .cf-export { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem; }
+  .cf-export textarea {
+    width: 100%; height: 120px; font-family: 'SF Mono', monospace; font-size: 10px;
+    background: transparent; border: none; resize: vertical; color: var(--text2);
+    outline: none;
+  }
+  .cf-export button {
+    font-size: 11px; padding: 4px 10px; border: 1px solid var(--border2);
+    border-radius: 5px; background: none; cursor: pointer; color: var(--text2); margin-top: 4px;
+  }
+  .cf-export button:hover { background: var(--surface); }
+
+  /* Add retro */
+  .upload-zone {
+    border: 1px dashed var(--border2); border-radius: var(--radius-lg);
+    padding: 2rem; text-align: center; cursor: pointer; transition: background .15s;
+    background: var(--surface);
+  }
+  .upload-zone:hover { background: var(--surface2); }
+  .upload-zone svg { width: 28px; height: 28px; color: var(--text3); display: block; margin: 0 auto .6rem; }
+  .upload-zone p { font-size: 13px; color: var(--text2); }
+  .upload-zone small { font-size: 11px; color: var(--text3); }
+  .field-row { display: flex; gap: 8px; align-items: center; margin-bottom: .75rem; }
+  .field-row label { font-size: 13px; color: var(--text2); flex-shrink: 0; }
+  .field-row input {
+    flex: 1; font-size: 13px; padding: 6px 10px;
+    border: 1px solid var(--border2); border-radius: var(--radius);
+    background: var(--surface); color: var(--text); outline: none;
+  }
+  .field-row input:focus { border-color: var(--text); }
+  #csv-input { display: none; }
+
+  /* Chevron */
+  .chevron { width: 16px; height: 16px; color: var(--text3); flex-shrink: 0; }
+
+  /* Generate all progress */
+  #gen-all-progress { margin-bottom: 1.25rem; }
+
+  @media (max-width: 680px) {
+    .shell { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { padding: 1.25rem; }
+    .charts { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <h1>Fin retrospectives</h1>
+      <p>Design & Effects</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">Overview</div>
+      <button class="nav-item active" onclick="sw('dashboard')" id="nav-dashboard">
+        <span style="font-size:14px">⊞</span> Dashboard
+      </button>
+      <button class="nav-item" onclick="sw('crossshow')" id="nav-crossshow">
+        <span style="font-size:14px">◈</span> Cross-show
+      </button>
+      <div class="nav-section" style="margin-top:.5rem">Projects</div>
+      <div id="sidebar-projects"></div>
+    </nav>
+    <div class="sidebar-actions">
+      <button class="sidebar-btn" onclick="sw('addretro')">+ Add new retro</button>
+      <button class="sidebar-btn" id="gen-all-btn" onclick="generateAll()">Generate all reports ↗</button>
+    </div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="main">
+    <!-- Dashboard -->
+    <div id="pane-dashboard" class="pane on">
+      <div class="page-hdr">
+        <h2>Portfolio overview</h2>
+        <p>10 projects · 500 responses</p>
+      </div>
+      <div class="metrics" id="dash-metrics"></div>
+      <div id="gen-all-progress"></div>
+      <div class="charts" id="dash-charts"></div>
+      <div class="section-label">All projects</div>
+      <div class="project-list" id="dash-projects"></div>
+    </div>
+
+    <!-- Cross-show -->
+    <div id="pane-crossshow" class="pane">
+      <div class="page-hdr">
+        <h2>Cross-show analysis</h2>
+        <p>AI-synthesised patterns across all projects</p>
+      </div>
+      <div id="crossshow-content"></div>
+    </div>
+
+    <!-- Project detail -->
+    <div id="pane-project" class="pane">
+      <div id="project-content"></div>
+    </div>
+
+    <!-- Add retro -->
+    <div id="pane-addretro" class="pane">
+      <div class="page-hdr">
+        <h2>Add new retro</h2>
+        <p>Upload a CSV, generate reports, update cross-show stats</p>
+      </div>
+      <div class="field-row">
+        <label>Project name</label>
+        <input type="text" id="new-proj-name" placeholder="e.g. Murderbot S2" />
+      </div>
+      <div class="upload-zone" onclick="document.getElementById('csv-input').click()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <p>Click to upload CSV</p>
+        <small>Standard Fin retrospective survey format</small>
+      </div>
+      <input type="file" id="csv-input" accept=".csv" onchange="handleCSV(event)" />
+      <div id="add-log" class="log-box"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ─── Constants ───────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'fin_retro_v5';
+const API_URL = 'https://api.anthropic.com/v1/messages';
+
+// ⚠️ Paste your own Anthropic API key below, between the quotes.
+// Get one at console.anthropic.com → Settings → API Keys.
+// Do NOT share this file or its URL with anyone you don't want to have API access on your account.
+const ANTHROPIC_API_KEY = 'YOUR_API_KEY_HERE';
+
+const PROJECTS = [
+  {name:"War Machine", avgExp:4.071, avgWorkload:5.074, count:56},
+  {name:"SOS", avgExp:3.255, avgWorkload:6.113, count:51},
+  {name:"Mr. O", avgExp:4.188, avgWorkload:5.981, count:64},
+  {name:"Latitude", avgExp:3.216, avgWorkload:6.811, count:74},
+  {name:"Hourglass", avgExp:3.792, avgWorkload:6.0, count:48},
+  {name:"Convoy", avgExp:4.443, avgWorkload:5.549, count:61},
+  {name:"BE3D", avgExp:4.128, avgWorkload:5.5, count:39},
+  {name:"Diver", avgExp:3.943, avgWorkload:4.95, count:35},
+  {name:"Tango", avgExp:3.957, avgWorkload:null, count:23},
+  {name:"MGN2", avgExp:3.524, avgWorkload:null, count:42},
+];
+
+// Seed text data per project (condensed key findings)
+const SEED = {
+  "War Machine":{e:{1:0,2:3,3:6,4:31,5:16},w:["Locked hero shots early — established look for whole team, accelerated approvals","Editorial workflow smooth, scheduling and milestones worked well","Lighting revisions handled well, less comp heavy-lifting than previous shows","CG renders for key sequences were excellent, needed minimal comp adjustment"],c:["Layout resourcing gap early caused workflow problems that persisted through the show","Assets not optimised for XPU — trees rendered 10hr/frame, had to be completely redone","Tech QC output slow, double QC process consumed significant time","Tracking OOP and reinstated shots difficult due to staggered client communication","Comp scripts heavy and disorganised from some artists, difficult to pick up"],d:["Upfront session with senior leadership to design Layout workflows before any shots start","Asset optimisation planning at show start — would have saved significant rework","Lead comper to support senior comp artist who was stretched too thin","More consistent lighting team throughout the show"],t:["Shadow passes noisy, contact shadows inaccurate — required comp rebuild","Server slowness; Minicut tool erroring in development","Layout tech issues with offsets on picked-up shots"],p:["Lighting passes need better plate matching to reduce comp correction burden","Organised and fixed comp templates needed","Better CG to camera/layout/anim bridge — repeated tech issues at this stage","Rigging should come in earlier in the development process"],s:["Sarah, Lauren, Corey in production","Susil in comp — strong work under stretched conditions","Nik in layout for stream lining dept collaboration","Phil S and David V for consistent tech support"]},
+  "SOS":{e:{1:1,2:15,3:11,4:18,5:6},w:["Morning Rounds with comp team — team culture was the standout positive","Internal communication great, the team was lovely to work with","First 70% went well, especially the TD-focused production phase","Asset team went above and beyond throughout"],c:["No show scheduling, no milestones, no planned client deliveries from the start","VFX supervisor Will went MIA regularly, disrupted dailies, publicly shut down contributions from team members","Sandra and Lauren combination — neither understood basic scheduling processes, progress held up constantly","Juri's departure left undocumented pipeline and unclear responsibilities across departments","Regular negativity from VFX supervisor in dailies — described as mentally exhausting"],d:["Experienced Producer or PM from day one, not coordinator-only","Will and Sandra should not work together — their dynamic enables each other's gaps","Supervisor management skills need structured company-level support — leadership training is a systemic gap","Will needs a CG supe he trusts who can cover when he's unavailable"],t:["Normal map issue in jet lookdev caused render delays","Farm machines causing broken frames","Layout Pref and update tech issues throughout","Client Aspera IP cycling caused delivery delays"],p:["Standardised Maya Redshift model TT setup — multiple people requesting this across shows","Automated notification for latest asset versions","Model autoturntable available in Maya","Structured supervisor management training program needed"]},
+  "Mr. O":{e:{1:0,2:2,3:4,4:38,5:20},w:["Supervisor communication very good — clear vision throughout","Show was well organised from the start","Pipeline and templates well set up — artists could hit the ground running","Strong team atmosphere, remote artists felt genuinely included"],c:["CG renders arrived extremely late — hours left to comp with issues to fix","Repeatedly told to put shots down and wait for lighting updates","Hours very rough for some artists towards end of show","Hand painting and tracking to fix bad lighting renders — more than any recent show"],d:["Comp started too early — things still in development when artists joined","More consistency in lighting team throughout","Nothing — majority view was that the show went well","Better personal energy management across back-to-back shows"],t:["Parsec connectivity issues, RV slow or unresponsive","Network slowdowns during crunch","Nuke crashes, occasional pipeline hiccups"],p:["Approved renders to a separate folder for quick access","Precomp dependency rendering — can't render precomp and main file together currently","Comp needs at least one full day to turn lighting around for non-simple updates"],s:["Will (VFX sup) and Archie for clear feedback and creative direction","Rick and Josh in comp","Phil K for creative problem solving","Production team generally — well run"]},
+  "Latitude":{e:{1:3,2:17,3:20,4:29,5:5},w:["Production and supervisor support was particularly good throughout","Camera matchmove and MMRA work went smoothly","Positive supervision culture maintained under genuinely difficult conditions","QC system on Freeway sequence was a significant workflow improvement"],c:["Constant dependency updates — anim in morning, render during day, lookdev in afternoon: team felt like they were sprinting with no progress","Network slowdowns in final weeks massively amplified OT","Rigging team inexperienced — constant pushback and delays caused downstream problems across every department","Karma/MaterialX limitations for refractive materials were a known issue from a previous show but not communicated","Freeway sequence on old layout pipeline was an exceptional resourcing and technical challenge","Scope expanded dramatically with no corresponding resource or planning adjustment","Showrunners changed direction on key FX multiple times — destroyed completed work"],d:["Cascading waterfall schedule — FX one week, lighting next, comp the following — not all running simultaneously","Should have said no more often to scope additions","FX supervisor or lead needed to drive the team — individual artists working independently is not sustainable","Lock layout and creative direction before production starts","Better rigging team or external resource from the show's start"],t:["Karma/MaterialX shader limitations for refractive materials — previously known issue","renderLayer Override node scaling issues — found very late, caused massive submission times","Network slowdowns during overtime hours","Old layout pipeline on the Freeway sequence"],p:["Standardised Maya Asset TT tool — requested for over a year, still not delivered","Task milestones visible to supervisors in RV to support waterfall scheduling","Token nodes for loading renders to create more robust autocomps","Lock Operative block versions once look is approved"],s:["Sarah in production — consistently mentioned","Dom for pioneering blendshape and automation tools for RA matching","Emily and Jess P for production coordination","Nathan Jennings for persistence on the heart rip sequence","Pete and Eleanor for QC and outsource presentation work"]},
+  "Hourglass":{e:{1:0,2:3,3:9,4:31,5:5},w:["Morale and attitude in comp team was good despite sustained pressure","Problem solving as a team — people rallied when it mattered","Clear briefs for artists who joined later in the production","Good-looking shots produced despite the circumstances throughout"],c:["Under-resourced from day one — every respondent said it, throughout the show","Constant false summits and deliveries — trailers, screenings, director cuts — burned the crew repeatedly","Artists arriving already burnt out from previous shows before Hourglass even started","Incredibly picky client combined with vague direction created impossible feedback loops","CG to comp handover significantly lacking — finding geo and cameras was a consistent problem"],d:["Resource it correctly in the early stages — the most repeated answer across all responses","Cast the comp team differently for this type of show","Much better CG to comp handover process established from the start","Scrutinise outsource work much more closely and much earlier"],t:["CG to comp handover lacking — geo and cameras difficult to locate","USD Nuke pipeline for visor shots still janky","Parsec unreliable for image review — problems caught on Terradici that weren't visible on Parsec","Server slowdowns throughout"],p:["Handover process from CG to comp needs major structural improvement","Roto channel consistency across shots — same character in different colour channels per shot broke autocomp","USD integration into Nuke needs improvement","Two passes of roto: with and without motion blur would help significantly"],s:["Roy for creative direction throughout","Darienne in production for keeping energy up","Artists who pushed through the tough final stretch","IT team for quick responses to issues"]},
+  "Convoy":{e:{1:0,2:0,3:2,4:30,5:29},w:["Well planned and organised — the most consistently cited positive across all responses","CG renders looked great out of the box — minimal comp correction needed across the board","Sequence templates extremely helpful, streamlined workflow significantly","Smooth deliveries, workload well spread, strong long-standing client relationship"],c:["Plate colourspace issue — major problem discovered mid-show, broke keys across sequences","Sheer number of shots to wrangle required strong organisational discipline","Outsource sprite element quality was poor — badly lit, wrong clothing against bluescreen","Elements library needs updating — newer additions not in system when needed"],d:["Colourspace ingesting process — the single most repeated improvement across all responses","Nothing — majority view was that the show ran very well","Streamline the review flow — lead first then supervisor caused delays","Ensure every shot is properly briefed on assignment, not assumed"],t:["Plate colourspace debacle — primary technical issue for the show","Day to day Nuke and Parsec machine speed — variable across the show","Server slowness at peak times","Occasional plate processing issues"],p:["Better precomp setup — current approach not compatible with autocomp, sends heavy scripts to farm","Power to render precomps with dependencies easily","Faster machines across the board","Up-version to latest easily from within write node"],s:["Max and Will for clear communication throughout","Archie in tech for quality and balance","Sarah, Lauren, Corey in production","Client relationship highlighted as a genuine positive"]},
+  "BE3D":{e:{1:0,2:0,3:7,4:20,5:12},w:["Very straightforward — deliveries clear and unproblematic throughout the show","Minimal OT expectations — cited as a significant positive by multiple respondents","Communication was great, well-oiled machine","Stereo induction recording prepared by the team was exceptionally helpful for onboarding new artists"],c:["Lack of camera lenses and lidar made tracking significantly more challenging than it needed to be","Client approved CA then gave disparity notes in tech — expectation not built into the CA process","Learning nuances of stereo for the first time across much of the team","Artist continuity and turnover disrupted accumulated show knowledge"],d:["Nothing — run like a well-oiled machine, multiple strong responses saying this","More onset information would have significantly helped workflow","Better 3D cameras from client at the outset","Focus more on BG textures after disparity shift for quicker CA passthrough"],t:["Very dark images — grain and denoise plates inconsistent due to camera nature","Lack of lidar and camera information; some lens distortion issues","Nuke keyframe dope sheet bug — keyframes not displaying, appears to be a cross-show issue","Stereo delivery issues; IT aware and working on sync diagnosis"],p:["Stereo review pipeline needs improvement","Ability to run own roto or denoise plates on demand without requesting","3D cameras from client side would have helped significantly","Better stereo pipeline support for non-standard delivery formats"],s:["Josh and James for stereo process design and the induction recording","Comp supervisors named positively across multiple responses","Production team for smooth coordination throughout","First-show artists for quickly picking up stereo work"]},
+  "Diver":{e:{1:0,2:0,3:9,4:19,5:7},w:["CG consistency was excellent — crypto mattes stable, updates were effortless to pull into comp","Feedback was clear, little ambiguity throughout on what was actually needed","Yannix vendor choice was strong — good outsource brief structure and QC process","Client generally happy with the work, quick approvals with minimal notes"],c:["Not enough time to complete tech after CA — drove significant and sustained OT","Bulk OT in final 6 weeks from delayed CG handover to comp","Internal vs client deadline disconnect — did massive OT when client hadn't even reviewed shots","References changing throughout the show, supervisors changed midway","Initial crowd setup was fully off-pipe and very manual — should have been addressed earlier"],d:["Clarify internal vs client deadlines at show start — OT was partly self-inflicted","Start tech earlier or do pre-tech groundwork when shots are CA'd","Use Blender earlier for sprite work — prototype was ready but the pivot came too late","More time allocated for tech — consistently the most cited answer"],t:["Nuke performance poor on Tuggle machines — machines or servers not keeping up","Nuke sprites very cumbersome — comp machines not built for 3D scenes with hundreds of cards","USD import extremely slow and technically difficult","Network lag across shows"],p:["USD in Nuke needs major improvement — workaround was Blender and converting to ABC/FBX","Silhouette needs dedicated pipeline with direct render farm upload — currently fully manual","Better Blender integration for sprite and card work","Crowd digi double template would reduce lookdev setup time"],s:["Jess P in production — tight ship, well planned show","Yannix for strong outsource quality","Mike Thompson and Michael Yates for workflow collaboration","Phil for CG consistency and support"]},
+  "Tango":{e:{1:0,2:1,3:3,4:15,5:4},w:["Gold Coast co-location — issues resolved instantly with the full team co-present","Briefs were clear throughout, team came together on major challenges","Well run show with accurate timeline, feedback was on point","First Gold Coast-led show — a genuine milestone for the studio"],c:["CG supervision gap — Marc across two shows meant insufficient time to know Fin pipeline specifics","Crowd work was extremely difficult and time consuming across multiple artists","Multiple plate formats and open gate technical challenges created workflow complications","Inadequate CG support led to wasted work and late rework that affected delivery"],d:["Dedicated CG supervisor not split across shows — this is non-negotiable for CG-heavy work","Better emphasis on QC throughout production — not just at delivery","Proper pipeline setup from the very start — some shots lacked LUTs and reformats","Templating for large sequences that share the same treatment"],t:["Multiple plate formats and open gate shots created technical complications","Pipeline slowness and pixelation caused delays across departments","CG supervisor knowledge gaps on Fin pipeline specifics cascaded downstream"],p:["Templating and dispatch setups for repeated treatments across large sequences","Better rigging support for specific character work","Dedicated CG supervisor coverage from show start should be a minimum requirement"],s:["Yogesh for consistent support","Will on the show was a significant support","Callum, Berite and the prep team","Production team generally for running a tight ship"]},
+  "MGN2":{e:{1:2,2:6,3:9,4:18,5:7},w:["Fin pipeline and animation tools are excellent — cited repeatedly as a genuine highlight","Jess Harrison's planning and care for the show was consistently noticed","Yannix outsource work was strong quality throughout","Grant's camera and RA ingest/QC tools made a meaningful difference","Meeting cadence felt right — artists could find their productive rhythm"],c:["Significant OT — described as inhumane by multiple respondents, zero public holidays taken, back-to-back long weekends","Juri resigned early, head of assets left just before show — major miscommunication and direction changes resulted","Late model changes expected in dailies next day — this was repeated and each time unrealistic","Over 100 new shots delivered a month before delivery","Basilic Fly outsource quality was consistently poor — 4-5 revisions before workable, some shots restarted from scratch"],d:["Keep consistent supervisors — changing supervisors mid-show is changing the entire direction","Yannix from the very start, not mid-show","Dedicated experienced production coordinator for MM/RA/layout from day one who never changes","Push back on unreasonable asks or clearly communicate the stakes of accepting them","Keep artists on shows longer to get genuine downtime between projects rather than burning out then immediately switching"],t:["Animation machines in the rendering pool — slowed animation review significantly","Machine lag as Australian artists sign off in evenings","Basilic Fly technical quality issues cascading into Fin artists' time"],p:["Animation machines must not be in the rendering pool — this is a standing fix needed","Proper digi double pipeline: photogrammetry camera line-up from show start, not retrospectively","Early CFX and groom tests to validate approach before committing to a direction"],s:["Jess Harrison for planning and genuine care for the show","Yannix for quality outsource work","Pete and Eleanor for persistence and QC work","Grant for camera and RA tools","Orman for general contribution"]}
+};
+
+const HR_SEED = {
+  "Latitude": {
+    roles: ["CG - Asset: 11 responses, avg exp 3.09/5", "2D - Comp: 11 responses, avg exp 3.36/5", "CG - FX: 8 responses, avg exp 3.12/5", "2D - Roto and Paint: 7 responses, avg exp 3.29/5", "CG - Camera: 6 responses, avg exp 3.5/5", "CG - Lighting: 6 responses, avg exp 2.67/5", "CG - Anim: 4 responses, avg exp 1.75/5", "CG - Rigging: 3 responses, avg exp 2.0/5", "Production - Coordinator: 2 responses, avg exp 3.0/5", "CG - Layout: 2 responses, avg exp 4.5/5", "Editorial: 2 responses, avg exp 4.5/5"],
+    shoutouts: ["Nathan Lane being the lead and reliable to approach for all needs", "Yates is fun to work with, didn't have too much interaction with other artists", "David Voigt, who took on a laborious task", "Abhi is super helpful regarding helping debug Houdini scenes and tricky setups", "Everyone on the Lighting team! They all played their role well", "Hugo Lagrange - absolute gun on environment work, didn't need hand-holding, effectively managed artists like Chayse. Julian Wood - built a new lighting pipeline, essential in managing the team. Nathan Lane - essential for MM/RA team, scan ingest, planning files, coordinated with other departments. Mike Thompson - essential for laser and blood lookdev. Stephen Oakley - knocked the crystal heart task out of the park after multiple artists had struggled with it.", "Shout out to Josh for giving away precious time to help on technical difficulties before he was officially on the show", "Josh Tilbrook, always very helpful when not too busy", "Lauren was super helpful over the project, special mention", "Nathan Jennings — so good with terrifying hard shots. Bhanu — rock solid in accuracy, always on time across tough RA shots. Sri — pivotal across many sequences, handled the slaughterhouse cow sequence professionally. Oscar and rigging team — dedicated and proficient, handled a demanding show well. Dom — expertise and scripts made impossible tasks possible and efficient.", "Abhijit always great and helpful, Hugo Lagrange great to work with, Aaron Brien too", "Julian and Hsin very generous with their time given how busy everyone was", "Rick and Sarah for guiding the team. Endiy — without him we wouldn't have delivered the hardest shots, his eyelash work shouldn't be overlooked. Sally — guiding light for all tasks in house and outsource.", "Sarah — wrangling an ever-moving project and moving goalposts with a positive mindset, couldn't have delivered without her", "Sarah had little to no production support nearing the end and stayed back for multiple sends. Julian, Hsin, Anish — A+ lighting team, worked long hours, kept morale up. Anim team — absolute champions in the freeway sequence. Yates — worked early mornings to late nights on a difficult project.", "Rick — patient, calm, fun personality, helped set the tone despite stress, made the call on shots. Yates — knowledgeable in Houdini and Comp, would push back on comp requests that belonged in comp. Julian — first time leading a show, did well, built Operarius which set the lighting template, checks in genuinely with lighters; could improve on not taking on too much. Lauren — proactive, helpful, on top of notes, funny, uplifted team spirit during overtime, works hard early to late.", "Greg — absolute powerhouse of a comp sup, always learn from working with him", "Hugo — always willing to help even when under the pump", "Lauren Lee handled production side very well, endlessly patient and positive", "Julian Woods — first time working with him, great lead, supportive, helpful, decisive", "Chayse — always there through calm and storm, finds solutions independently, his talent should be used to its full potential and he shouldn't be treated as junior", "Corey — constant source of positivity, only leadership figure who seemed to wholeheartedly trust me. Henrique — fun, communicative. Kynan — answered every question without judgement, all-around great comper.", "Lauren and Sarah pushed the team forward while figuring stuff out; Josh and Aashka helped with the portal", "Stephen Oakley — though no longer here, worked wonders on the laser scan system and crystal heart topology, invaluable to artists upstream and downstream", "First time working with Julian Wood and Lauren Lee — both extremely helpful. Julian did a fantastic job leading lighting, made me feel supported, his Operarius tool helped transitions between shots, approachable and patient. Lauren was approachable and happy to assist with questions.", "Rick and Greg eagle-eyed, diligent, patient; Sarah, Sally, Corey in production giving the support needed", "Special shout out to production for wrangling a demanding show despite constant pushback from the creative side. Sarah patient and supportive even late at night. Sally put up with constant updates and questions with no judgement. Lauren kept comp up to date on assets.", "Shout out to the prod team for organizing this heavy project — Sarah and Sally especially, also Lauren, Corey and Darienne. Sarah led with the right mindset, easy and fun to talk to. Sally super friendly. Kynan in comp put in great effort with shots that looked great at the end."],
+    comments: ["The questions about learning/growing don't really apply to recreating onset environments — otherwise all good", "Feedback may sound harsh but it's in good faith — I've worked at high-level places and my expectations are high; I'd like to see Fin go to the next level. Enjoyed the team and the hardest projects give the best memories.", "Painful and frustrating at points but I learned a lot, proud of the outcome, a rollercoaster but we got there", "This project felt like a real slog — endless notes. Clear build stages would save time instead of pushing small notes through to lighting and comp daily.", "Need to be careful about shows that keep extending while other shows with hundreds of shots don't get the attention they need — artists go from one pile of OT straight into another show's OT to catch up", "I was burnt out from the previous project's workload going into this one — after a huge year, inefficiencies and meetings made things extra challenging, leaving less time for actually making things", "Learned who I work best with between modeling and animation departments and how to communicate directly when briefs aren't lined up", "Animation spent much time addressing technical issues instead of artistic ones — anim tech support may have improved efficiency", "The biggest pain point was that there was no one clear leader/voice guiding the team — different from past experience as or with a show lead; team rounds help but it's a lonely way to work without much artist-artist interaction", "So many miscommunications and conflicting briefs could be avoided if the team worked in the same physical space — felt could move faster with easy access to Rick. Overall a great-looking job with lots of challenges that was still enjoyable.", "There was a lot of working 'in the dark' — across scheduling and communication, undefined responsibilities, ambiguous team splits, no avenue to raise flags without causing tension. Corey was the only one driving positivity and inclusion, but as the show progressed I felt isolated — requests for help went unanswered, locked out of conversations. One call with Sarah two weeks in left me uncomfortable and affected my confidence and how I operated on the team. Worked almost entirely without support from Corey or Sarah after that; only consistent support was from Sally. Felt my work wasn't valued, no meaningful acknowledgement. Sarah ultimately said I was no longer needed with no notice. Proud of own standard of work despite this."],
+    challenges: ["Getting working cameras for layout as quickly as possible", "Using an asset instead of lidar for camera matchmove caused confusion about kickback responsibilities between camera and layout", "Karma/MaterialX shaders not fully equipped for refractive materials — artists needed access to other render engines", "Constant dependency updates — anim in morning, render during day, lookdev in afternoon — felt like sprinting without moving", "Not having the right artists for the right jobs as scope increased; network slowdowns increased OT; Freeway sequence was more work than the team was equipped for and should not have been taken on without more resourcing", "Showrunners changed their minds many times on the forcefield look, derailing progress repeatedly and creating demotivating unnecessary overtime", "Rigging department communication and support sub-par — by far the biggest challenge on the show, plus no time to explore animation options or get anim tech support", "Macon's heart rip sequence was intense — insufficient data from the client and no clear CG plan from the start, ended up consuming enormous time on two shots", "Laserpuck asset required heavy rework — turned out to be a known Karma issue from another show (Sonic 3) that wasn't communicated, costing significant time that could have been saved with a shared 'known gotchas' reference", "Disconnect between departments — broken assets, naming convention changes, leading to confusion and OT", "Team wasn't big enough, especially toward the end of the show", "Tight client deadlines causing heavy OT; multiple VFX sup notes held shots back creating crunch; Freeway sequence far exceeded planned work causing long OT and burnout; milestone schedule often not kept current", "Inconsistent feedback, assets not updating correctly or named consistently, roto inconsistently coloured, poor notification of asset updates, false go-aheads on unapproved assets wasting artist and farm time", "Substance Painter issues with mesh maps vanishing and textures disappearing/corrupting made it tricky to keep up with deadlines for several weeks"]
+  },
+  "BE3D": {
+    roles: ["2D - Comp: 21 responses, avg exp 3.9/5", "2D - Roto and Paint: 6 responses, avg exp 3.83/5", "CG - Camera: 3 responses, avg exp 4.33/5", "Production - Producer and EP: 2 responses, avg exp 5.0/5", "2D - Comp Supervisor: 2 responses, avg exp 4.5/5"],
+    shoutouts: ["First time working with Josh as comp sup — very helpful and easy to talk to", "Josh, Susil and Isabella", "Bhanu for teaching stereo cameras, and James", "Takahn Hunter for being an incredibly helpful supervisor. Henrique Pacci for help and tricks. Josh Hulands, Susil Sabat, Isabelle Howarth, Charles Hart for incredible leadership and clear notes. Jodie Camilleri for being awesome and very accommodating.", "First time working with Josh — terrific supe who listens and works through problems with anyone who needs it", "Jodie, Isabelle and Charlie — always chill and lovely to work with", "Josh, always calm and knowledgeable, brought in techniques from another show. Susil great at helping with comp roadblocks, always clear and available.", "Josh H knows my ability and how to explain things; Todd C very supportive; also Isabelle, Susil, Mick, Grace, Alex, Bertie, Kai, Jo and Desmond", "Josh Hulands easy to reach out to and communicate with", "Josh was awesome, as were all the production crew and artists", "Susil's tech notes really helped pinpoint shot issues; Henrique and Takahn extremely helpful throughout", "Josh — calm, level-headed, very specific feedback. Charlie — ran crew, outsource and SG single-handedly for a while. Isabelle — rolled up sleeves when needed, cool under pressure. Ari — always online, more than just I/O.", "Jomaree — first project at Fin, came in every day, eager to help, methodical, work nearly always went straight to client with little feedback needed, could rely on her to the end. Marty — always reliable, minimal feedback needed. Charlie and Isabelle — amazing producers, Charlie had SG and outsource organised, Isabelle pushed artists and was a backbone, took over from Charlie seamlessly when he was pulled to another show.", "Josh H, Susil, Kai, Josh I, Ari — all very great", "Josh H was all over it as usual", "Josh and Issy — major shout out, they were the best", "The whole team makes the project enjoyable and helps each other out", "Will G — cracked the setup and working flow for the whole team", "Jodie — very energetic, always stayed in touch whenever needed", "Jodie — very supportive and understanding", "Will had prior stereo job experience which helped set parameters; Josh picked things up quickly for his first stereo show; production was really on the ball", "Peter Lee — his and my first stereo show, downloaded the workflow for solving stereo cameras quickly and impressively", "Thank you to Jodie and Arun for support — encouragement, organisation and positive attitude made a big difference", "Thank you Josh and Susil for help and support; special thanks to Will for the chance to be part of the show", "Josh Huland — always upbeat, great to work under. Isabelle Howarth — great support, never felt pressured. Jodie — always keeps things enjoyable.", "Josh was an admirable supe — made sure we knew what we were doing, kept us on track, gave encouragement. Susil — helpful and fast to respond. Prod team (Izzy, Charlie, Jodie) kept rounds/Slack fun and light especially near the end, which softened the crunch feel. Josh/prod encouraged not doing OT through the night so people could rest.", "Jodie — fab leader and motivator, brought good vibes but a steady hand navigating client situations. Charlie — gold standard production coordinator. Josh Hulands — level-headed and approachable as comp supe."],
+    comments: ["Great first project with an incredible team of talented people", "Loved working with this team, always positive, hope to again", "Everyone was awesome and lovely — super chill project", "Loved working with this team", "Great work team", "Enjoyed this project, now I can work any other stereo project smoothly", "Thank you for having me on BE3D — gained a lot of knowledge about compositing stereo", "Really liked the intro to stereo videos with Will and Josh, explained a lot", "Thoroughly enjoyed the technical challenge of this kind of stereo and working for a large client — end product looks great", "Nice experience returning to 3D after almost a decade, glad to be part of this wonderful team and show even for a short time", "First stereo project and first project at Fin — had a swell time, learned a lot thanks to Josh and Susil's guidance; appreciated the team never pressuring OT, checking in during crunch, and providing meals during long hours", "Really enjoyed this one — increased knowledge of comp process and pipeline, working more deeply in ShotGrid increased platform confidence"],
+    challenges: ["Client approved CA quickly but gave disparity notes in tech that were technically already approved", "Never having done 3D or major prep before made this less motivating, compounded by repeatedly being told I might move to another show but not moving", "Lack of camera lenses/lidar made tracking challenging and harder to get tasks over the line", "Left plate worked well but right plate stretched unusually in some shots, requiring a different lens and separate solve", "First project — major challenge was getting into the swing of things, eased by a great team of compers and supervisors; painting out the steadicam was somewhat challenging but doable", "Learning the nuances of stereo — a trip of discovery in what could and couldn't be done", "Some tech issues mostly related to stereo deliveries not yet fully compatible with the pipeline", "Smooth AVID workflow for a 3D project with unusual frame rate took time to work out technically", "Learning stereo — Josh and team's recorded induction was exceptionally helpful", "Learning stereo, transforming roto between sides, making mattes from depth, creating clean plates with flickering lights", "Early reliance on ML mattes meant more time fixing roto and masks while waiting for full roto for CA versions", "Turnover schedule and artist continuity", "Shots sometimes started a week ahead of assets like roto or camera tracks; occasionally tech versions went out before roto arrived", "Getting an accurate track for paint work was difficult due to constant lighting/flickering changes — 3D cameras would have helped significantly via projection or reconcile3D workflow", "Time taken to rebuild work from one eye to the other was the hardest part of the show, tedious but got there", "Sitting through alphabetical rounds was a chore given team size, though understandable", "Sporadic turnover and the deadline were the main challenges", "Balancing denoising and re-graining across a high volume of shots required heavy technical precision and trial and error under tight deadlines", "Supervising a large team across varied shots with artists constantly coming and going"]
+  },
+};
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let state = {
+  projects: [...PROJECTS],
+  crossShowHTML: null,
+  reports: {},
+  newSeedText: {}
+};
+let currentProject = null;
+
+// ─── Storage ─────────────────────────────────────────────────────────────────
+async function loadStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved.reports) state.reports = saved.reports;
+      if (saved.crossShowHTML) state.crossShowHTML = saved.crossShowHTML;
+      if (saved.projects) {
+        saved.projects.forEach(sp => {
+          if (!state.projects.find(p => p.name === sp.name)) state.projects.push(sp);
+        });
+      }
+      if (saved.newSeedText) Object.assign(SEED, saved.newSeedText);
+    }
+  } catch(e) { console.warn('Storage load failed', e); }
+}
+
+function saveStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      reports: state.reports,
+      crossShowHTML: state.crossShowHTML,
+      projects: state.projects.filter(p => p.isNew),
+      newSeedText: state.newSeedText
+    }));
+  } catch(e) { console.warn('Storage save failed', e); }
+}
+
+// ─── Utilities ───────────────────────────────────────────────────────────────
+function avg(arr) { return arr.length ? arr.reduce((s,v) => s+v, 0) / arr.length : null; }
+
+function log(id, msg, cls) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.add('show');
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+
+// ─── Navigation ──────────────────────────────────────────────────────────────
+function sw(pane, projectName) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('on'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('pane-' + pane).classList.add('on');
+  const navEl = document.getElementById('nav-' + pane);
+  if (navEl) navEl.classList.add('active');
+  if (pane === 'project' && projectName) {
+    currentProject = projectName;
+    renderProject(projectName);
+  }
+  if (pane === 'crossshow') renderCrossShow();
+}
+
+// ─── Sidebar ─────────────────────────────────────────────────────────────────
+function renderSidebar() {
+  const el = document.getElementById('sidebar-projects');
+  const sorted = [...state.projects].sort((a,b) => b.avgExp - a.avgExp);
+  el.innerHTML = sorted.map(p => `
+    <button class="nav-item ${currentProject===p.name?'active':''}" onclick="sw('project','${p.name}')">
+      <span class="dot ${state.reports[p.name]?'ready':p.isNew?'new':''}"></span>
+      ${p.name}
+    </button>
+  `).join('');
+}
+
+// ─── Dashboard ───────────────────────────────────────────────────────────────
+function renderDashboard() {
+  const total = state.projects.reduce((s,p) => s+p.count, 0);
+  const ae = avg(state.projects.map(p => p.avgExp).filter(Boolean));
+  const sorted = [...state.projects].sort((a,b) => b.avgExp - a.avgExp);
+  const wlSorted = state.projects.filter(p => p.avgWorkload).sort((a,b) => b.avgWorkload - a.avgWorkload);
+  const noWL = state.projects.filter(p => !p.avgWorkload).map(p => p.name);
+  const reportsReady = Object.keys(state.reports).length;
+
+  // Metrics
+  document.getElementById('dash-metrics').innerHTML = `
+    <div class="metric"><div class="lb">Projects</div><div class="vl">${state.projects.length}</div></div>
+    <div class="metric"><div class="lb">Responses</div><div class="vl">${total}</div></div>
+    <div class="metric"><div class="lb">Portfolio avg</div><div class="vl">${ae?ae.toFixed(1):'—'}<span style="font-size:15px;color:var(--text3)">/5</span></div></div>
+    <div class="metric"><div class="lb">Reports ready</div><div class="vl">${reportsReady}<span style="font-size:15px;color:var(--text3)">/${state.projects.length}</span></div></div>
+  `;
+
+  // Progress
+  const prog = document.getElementById('gen-all-progress');
+  if (reportsReady < state.projects.length) {
+    prog.innerHTML = `
+      <div class="prog-wrap">
+        <div class="prog-bar"><div class="prog-fill" id="gen-prog" style="width:${Math.round(reportsReady/state.projects.length*100)}%"></div></div>
+        <div class="prog-label">
+          <span>${reportsReady}/${state.projects.length} reports generated</span>
+          <span style="font-size:11px;color:var(--text2)">Use "Generate all" in sidebar to run all at once</span>
+        </div>
+      </div>`;
+  } else {
+    prog.innerHTML = '';
+  }
+
+  // Charts
+  document.getElementById('dash-charts').innerHTML = `
+    <div class="chart-box">
+      <h3>Experience by project</h3>
+      ${sorted.map(p => `
+        <div class="bar-row">
+          <span class="bar-label" title="${p.name}">${p.name}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(p.avgExp/5*100)}%;background:#534AB7"></div></div>
+          <span class="bar-val">${p.avgExp.toFixed(1)}</span>
+        </div>`).join('')}
+    </div>
+    <div class="chart-box">
+      <h3>Workload by project</h3>
+      ${wlSorted.map(p => `
+        <div class="bar-row">
+          <span class="bar-label" title="${p.name}">${p.name}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round(p.avgWorkload/10*100)}%;background:#D85A30"></div></div>
+          <span class="bar-val">${p.avgWorkload.toFixed(1)}</span>
+        </div>`).join('')}
+      ${noWL.length ? `<p style="font-size:10px;color:var(--text3);margin-top:6px">${noWL.join(', ')}: not captured in old questionnaire</p>` : ''}
+    </div>
+  `;
+
+  // Project list
+  document.getElementById('dash-projects').innerHTML = sorted.map(p => `
+    <div class="project-card" onclick="sw('project','${p.name}')">
+      <div>
+        <div class="pc-name">${p.name}</div>
+        <div class="pc-meta">${p.count} responses · avg experience ${p.avgExp.toFixed(1)}/5${p.avgWorkload?' · workload '+p.avgWorkload.toFixed(1)+'/10':''}</div>
+      </div>
+      <div class="pc-right">
+        <span class="badge ${state.reports[p.name]?'badge-blue':'badge-gray'}">${state.reports[p.name]?'reports ready':'generate'}</span>
+        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ─── Project detail ───────────────────────────────────────────────────────────
+function renderProject(name) {
+  const proj = state.projects.find(p => p.name === name);
+  const rpts = state.reports[name];
+  const el = document.getElementById('project-content');
+  el.innerHTML = `
+    <button class="back-link" onclick="sw('dashboard')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m7-7l-7 7 7 7"/></svg>
+      All projects
+    </button>
+    <div class="page-hdr">
+      <h2>${name}</h2>
+      <p>${proj.count} responses · avg experience ${proj.avgExp?proj.avgExp.toFixed(1):'—'}/5${proj.avgWorkload?' · avg workload '+proj.avgWorkload.toFixed(1)+'/10':''}</p>
+    </div>
+    ${rpts ? renderTieredReports(name, rpts) : renderGenerateBox(name)}
+  `;
+  renderSidebar();
+}
+
+function renderGenerateBox(name) {
+  return `
+    <div class="gen-box">
+      <p>Reports haven't been generated for ${name} yet.<br>This runs 3 AI calls (Full Company, HODs/Ops, Executive) and saves the results permanently.</p>
+      <button class="btn-primary" id="gen-btn-${name}" onclick="generateOne('${name}')">Generate reports ↗</button>
+      <div id="gen-log-${name}" class="log-box"></div>
+    </div>`;
+}
+
+function renderTieredReports(name, rpts) {
+  const hasHR = !!rpts.hr;
+  return `
+    <div class="tier-tabs">
+      <button class="tier-tab tc active" onclick="swTier(event,'c')">Full company</button>
+      <button class="tier-tab th" onclick="swTier(event,'h')">HODs / ops</button>
+      <button class="tier-tab te" onclick="swTier(event,'e')">Executive</button>
+      <button class="tier-tab tp" onclick="swTier(event,'p')">HR / People</button>
+    </div>
+    <div id="tp-c" class="tier-pane on">
+      <div class="tier-banner tb-c">Full Company — the whole crew sees themselves in this data</div>
+      ${formatReport(name, rpts.company, 'c', 'company')}
+    </div>
+    <div id="tp-h" class="tier-pane">
+      <div class="tier-banner tb-h">Supervisors / HODs / PMs / Producers — operational findings</div>
+      ${formatReport(name, rpts.hod, 'h', 'hod')}
+    </div>
+    <div id="tp-e" class="tier-pane">
+      <div class="tier-banner tb-e">C-Suite / Executive — structural findings and decisions required</div>
+      ${formatReport(name, rpts.exec, 'e', 'exec')}
+    </div>
+    <div id="tp-p" class="tier-pane">
+      <div class="tier-banner tb-p">HR / People — restricted. Names individuals, both positively and critically. Handle accordingly.</div>
+      ${hasHR ? formatReport(name, rpts.hr, 'p', 'hr') : renderHRGenerateBox(name)}
+    </div>`;
+}
+
+function renderHRGenerateBox(name) {
+  return `
+    <div class="gen-box">
+      <p>HR/People report not yet generated for ${name}.<br>Covers individual performance (positive and critical), named conflicts, and developmental suggestions by person or department. This report names people directly — treat it as restricted.</p>
+      <button class="btn-primary" id="gen-hr-btn-${name}" onclick="generateHR('${name}')">Generate HR report ↗</button>
+      <div id="gen-hr-log-${name}" class="log-box"></div>
+    </div>`;
+}
+
+function swTier(evt, tier) {
+  evt.currentTarget.parentElement.querySelectorAll('.tier-tab').forEach(t => t.classList.remove('active'));
+  evt.currentTarget.classList.add('active');
+  document.querySelectorAll('.tier-pane').forEach(p => p.classList.remove('on'));
+  document.getElementById('tp-' + tier).classList.add('on');
+}
+
+const SECTION_HEADERS = {
+  c: ['THE PROJECT AT A GLANCE','HOW THE TEAM FELT','WHAT WE DELIVERED','WHAT WORKED','WHAT WAS HARD','SHOUTOUTS','WHAT WE\'RE TAKING FORWARD'],
+  h: ['PROJECT SNAPSHOT','CROSS-DEPARTMENT PATTERNS','DEPARTMENT-BY-DEPARTMENT SUMMARY','PIPELINE AND WORKFLOW FINDINGS','SPECIFIC RECOMMENDATIONS'],
+  e: ['BOTTOM LINE UP FRONT','WHAT IT COST US TO DELIVER','ROOT CAUSES','LEADERSHIP PERFORMANCE SUMMARY','RISK FLAGS FOR FUTURE SHOWS','DECISIONS REQUIRED'],
+  p: ['WHO STOOD OUT','WHO STRUGGLED AND WHY','CONFLICTS AND TENSIONS','DEPARTMENT PATTERNS','DEVELOPMENTAL SUGGESTIONS']
+};
+
+function formatReport(projectName, text, tier, tierKey) {
+  const secs = SECTION_HEADERS[tier];
+  const cls = 'rs-' + tier;
+  const found = secs
+    .map(s => ({ t: s, i: text.indexOf(s) }))
+    .filter(s => s.i >= 0)
+    .sort((a,b) => a.i - b.i);
+
+  const editBtn = `<button class="edit-toggle-btn" onclick="toggleEdit('${projectName}','${tierKey}')" id="edit-btn-${projectName}-${tierKey}">Edit</button>`;
+  const regenBtn = `<button class="edit-toggle-btn" onclick="regenerateTier('${projectName}','${tierKey}','${tier}')" id="regen-btn-${projectName}-${tierKey}">Regenerate</button>`;
+  const toolbar = `<div class="report-toolbar"><div id="regen-status-${projectName}-${tierKey}" class="regen-status"></div>${regenBtn}${editBtn}</div>`;
+
+  if (!found.length) {
+    const paras = text.split(/\n\n+/).filter(p => p.trim());
+    return `${toolbar}
+      <div class="report" id="report-view-${projectName}-${tierKey}"><div class="report-section ${cls}">${paras.map(p => `<p>${p.replace(/\n/g,' ')}</p>`).join('')}</div></div>
+      <textarea class="report-edit-area" id="report-edit-${projectName}-${tierKey}" style="display:none">${text}</textarea>
+      <div class="edit-actions" id="edit-actions-${projectName}-${tierKey}" style="display:none">
+        <button class="btn-primary" onclick="saveEdit('${projectName}','${tierKey}')">Save</button>
+        <button class="btn-secondary" onclick="cancelEdit('${projectName}','${tierKey}')">Cancel</button>
+      </div>`;
+  }
+
+  let html = '<div class="report">';
+  found.forEach((sec, i) => {
+    const end = found[i+1] ? found[i+1].i : text.length;
+    const content = text.slice(sec.i + sec.t.length, end).trim();
+    const paras = content.split(/\n\n+/).filter(p => p.trim());
+    html += `<div class="report-section ${cls}">
+      <div class="report-section-title">${sec.t}</div>
+      ${paras.map(p => `<p>${p.replace(/\n/g,' ')}</p>`).join('')}
+    </div>`;
+  });
+  html += '</div>';
+
+  return `${toolbar}
+    <div id="report-view-${projectName}-${tierKey}">${html}</div>
+    <textarea class="report-edit-area" id="report-edit-${projectName}-${tierKey}" style="display:none">${text}</textarea>
+    <div class="edit-actions" id="edit-actions-${projectName}-${tierKey}" style="display:none">
+      <button class="btn-primary" onclick="saveEdit('${projectName}','${tierKey}')">Save</button>
+      <button class="btn-secondary" onclick="cancelEdit('${projectName}','${tierKey}')">Cancel</button>
+    </div>`;
+}
+
+async function regenerateTier(projectName, tierKey, tier) {
+  const statusEl = document.getElementById(`regen-status-${projectName}-${tierKey}`);
+  const btn = document.getElementById(`regen-btn-${projectName}-${tierKey}`);
+  if (btn) btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Regenerating...';
+  try {
+    let newText;
+    if (tierKey === 'hr') {
+      const prompt = buildHRPrompt(projectName);
+      if (!prompt) throw new Error('No HR data available for this project');
+      newText = await callClaude(SYS_HR, prompt, 2200);
+    } else {
+      const prompt = buildProjectPrompt(projectName);
+      if (!prompt) throw new Error('No data available for this project');
+      const sysMap = { company: SYS_COMPANY, hod: SYS_HOD, exec: SYS_EXEC };
+      newText = await callClaude(sysMap[tierKey], prompt);
+    }
+    state.reports[projectName][tierKey] = newText;
+    saveStorage();
+    renderProject(projectName);
+  } catch(e) {
+    if (statusEl) statusEl.textContent = 'Error: ' + e.message;
+    if (btn) btn.disabled = false;
+  }
+}
+
+function toggleEdit(projectName, tierKey) {
+  const viewEl = document.getElementById(`report-view-${projectName}-${tierKey}`);
+  const editEl = document.getElementById(`report-edit-${projectName}-${tierKey}`);
+  const actionsEl = document.getElementById(`edit-actions-${projectName}-${tierKey}`);
+  const btn = document.getElementById(`edit-btn-${projectName}-${tierKey}`);
+  viewEl.style.display = 'none';
+  editEl.style.display = 'block';
+  actionsEl.style.display = 'flex';
+  btn.style.display = 'none';
+  editEl.style.height = Math.max(300, editEl.scrollHeight) + 'px';
+  editEl.focus();
+}
+
+function cancelEdit(projectName, tierKey) {
+  const viewEl = document.getElementById(`report-view-${projectName}-${tierKey}`);
+  const editEl = document.getElementById(`report-edit-${projectName}-${tierKey}`);
+  const actionsEl = document.getElementById(`edit-actions-${projectName}-${tierKey}`);
+  const btn = document.getElementById(`edit-btn-${projectName}-${tierKey}`);
+  viewEl.style.display = 'block';
+  editEl.style.display = 'none';
+  actionsEl.style.display = 'none';
+  btn.style.display = 'inline-block';
+}
+
+function saveEdit(projectName, tierKey) {
+  const editEl = document.getElementById(`report-edit-${projectName}-${tierKey}`);
+  const newText = editEl.value;
+  state.reports[projectName][tierKey] = newText;
+  saveStorage();
+  renderProject(projectName);
+}
+
+// ─── Cross-show ───────────────────────────────────────────────────────────────
+function renderCrossShow() {
+  const el = document.getElementById('crossshow-content');
+  const sorted = [...state.projects].sort((a,b) => b.avgExp - a.avgExp);
+  const ae = avg(state.projects.map(p=>p.avgExp).filter(Boolean));
+
+  const chartHtml = `
+    <div class="charts" style="margin-bottom:1.5rem">
+      <div class="chart-box">
+        <h3>Experience by project</h3>
+        ${sorted.map(p => `<div class="bar-row"><span class="bar-label" title="${p.name}">${p.name}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(p.avgExp/5*100)}%;background:#534AB7"></div></div><span class="bar-val">${p.avgExp.toFixed(1)}</span></div>`).join('')}
+      </div>
+      <div class="chart-box">
+        <h3>Workload by project</h3>
+        ${state.projects.filter(p=>p.avgWorkload).sort((a,b)=>b.avgWorkload-a.avgWorkload).map(p => `<div class="bar-row"><span class="bar-label" title="${p.name}">${p.name}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(p.avgWorkload/10*100)}%;background:#D85A30"></div></div><span class="bar-val">${p.avgWorkload.toFixed(1)}</span></div>`).join('')}
+      </div>
+    </div>`;
+
+  if (state.crossShowHTML) {
+    const cfHtml = buildConfluenceHTML();
+    el.innerHTML = chartHtml + `
+      <div class="section-label">AI narrative</div>
+      <div class="narrative-box">${state.crossShowHTML}</div>
+      <div class="section-label">Confluence export</div>
+      <div class="cf-export">
+        <textarea id="cf-out" readonly>${cfHtml}</textarea>
+        <button onclick="copyCF()">Copy HTML</button>
+      </div>`;
+  } else {
+    el.innerHTML = chartHtml + `
+      <div class="section-label">AI cross-show narrative</div>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:.75rem">Generates a written analysis synthesising patterns across all shows. Runs once and saves permanently.</p>
+      <button class="btn-primary" id="cs-btn" onclick="runCrossShow()">Generate AI analysis ↗</button>
+      <div id="cs-log" class="log-box"></div>`;
+  }
+}
+
+function buildConfluenceHTML() {
+  const ae = avg(state.projects.map(p=>p.avgExp).filter(Boolean));
+  const sorted = [...state.projects].sort((a,b) => b.avgExp - a.avgExp);
+  return `<h2>Fin VFX — Cross-show retrospective</h2>
+<p><strong>Shows:</strong> ${state.projects.length} | <strong>Responses:</strong> ${state.projects.reduce((s,p)=>s+p.count,0)} | <strong>Portfolio avg:</strong> ${ae?ae.toFixed(1):'—'}/5</p>
+<h3>Experience by show</h3>
+<table><tbody>
+${sorted.map(p=>`<tr><td>${p.name}</td><td>${p.avgExp.toFixed(1)}/5</td><td>${p.count} responses</td></tr>`).join('\n')}
+</tbody></table>
+<h3>Analysis</h3>
+<p>${(state.crossShowHTML||'').replace(/\n\n/g,'</p><p>').replace(/\n/g,' ')}</p>`;
+}
+
+function copyCF() {
+  const t = document.getElementById('cf-out');
+  if (t) { t.select(); document.execCommand('copy'); }
+}
+
+// ─── API calls ────────────────────────────────────────────────────────────────
+async function callClaude(system, user, maxTokens = 2000) {
+  if (!ANTHROPIC_API_KEY || ANTHROPIC_API_KEY === 'YOUR_API_KEY_HERE') {
+    throw new Error('No API key set — open this file and paste your Anthropic API key into the ANTHROPIC_API_KEY constant near the top of the script.');
+  }
+  const r = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: 'user', content: user }]
+    })
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message);
+  return d.content.map(c => c.text || '').join('');
+}
+
+function buildProjectPrompt(name) {
+  const proj = state.projects.find(p => p.name === name);
+  const sd = SEED[name];
+  if (!sd) return null;
+  const expPct = Object.entries(sd.e).map(([k,v]) => `${k}★=${Math.round(v/proj.count*100)}%`).join(' ');
+  return `Project: ${name}
+Responses: ${proj.count} | Avg experience: ${proj.avgExp}/5 | Avg workload: ${proj.avgWorkload || 'not captured'}/10
+Experience distribution: ${expPct}
+
+What went well:
+${sd.w.map(s => '- ' + s).join('\n')}
+
+Challenges:
+${sd.c.map(s => '- ' + s).join('\n')}
+
+Do differently:
+${sd.d.map(s => '- ' + s).join('\n')}
+
+Tech issues:
+${sd.t.map(s => '- ' + s).join('\n')}
+
+Pipeline changes wanted:
+${sd.p.map(s => '- ' + s).join('\n')}
+
+Shoutouts:
+${sd.s.map(s => '- ' + s).join('\n')}`;
+}
+
+const TONE_RULE = `
+
+Tone: state findings plainly and stop. Do not explain why a number "should be read" a certain way, do not reassure the reader that a finding "is not an indictment of anyone," and do not narrate your own interpretive process ("this is worth reading correctly," "it's important to note that"). If a number is good, say it's good and move on. If it's bad, say so and move on. Write like a person who already knows the answer, not like one working it out on the page.`;
+
+const SYS_COMPANY = `Write a Full Company retrospective report for Fin Design & Effects VFX studio. The audience is the whole crew who worked on the show. They want to feel heard, recognise what was real, and leave knowing someone was paying attention. Be honest — don't bury hard numbers. Name structural issues, not people. Artists can handle the truth.
+
+Use these exact section headers on their own lines, followed by content as prose paragraphs:
+THE PROJECT AT A GLANCE
+HOW THE TEAM FELT
+WHAT WE DELIVERED
+WHAT WORKED
+WHAT WAS HARD
+SHOUTOUTS
+WHAT WE'RE TAKING FORWARD
+
+No bullet points. No markdown. Prose paragraphs separated by blank lines. If nothing concrete is changing, say nothing under "What we're taking forward" rather than writing platitudes.${TONE_RULE}`;
+
+const SYS_HOD = `Write an Operational Findings report for Supervisors, HODs, PMs, and Producers at Fin Design & Effects VFX studio. The audience runs departments and needs specificity to act on structural and workflow patterns. Be direct, evidence-based, no hedging. Name structural issues clearly.
+
+Use these exact section headers on their own lines:
+PROJECT SNAPSHOT
+CROSS-DEPARTMENT PATTERNS
+DEPARTMENT-BY-DEPARTMENT SUMMARY
+PIPELINE AND WORKFLOW FINDINGS
+SPECIFIC RECOMMENDATIONS
+
+No markdown. Prose paragraphs separated by blank lines. Recommendations must be named and ownable — not "improve communication" but specific actions in specific contexts.${TONE_RULE}`;
+
+const SYS_EXEC = `Write an Executive Review for C-suite leadership at Fin Design & Effects VFX studio. The audience makes structural and resourcing decisions. Frame findings as business cost and risk, not complaint. Be direct, specific, evidence-based. No hedging. No diplomatic softening of serious findings.
+
+Use these exact section headers on their own lines:
+BOTTOM LINE UP FRONT
+WHAT IT COST US TO DELIVER
+ROOT CAUSES
+LEADERSHIP PERFORMANCE SUMMARY
+RISK FLAGS FOR FUTURE SHOWS
+DECISIONS REQUIRED
+
+No markdown. Prose paragraphs separated by blank lines.${TONE_RULE}`;
+
+const SYS_HR = `Write an HR/People report for Fin Design & Effects VFX studio, a restricted document for HR and People teams only. It names individuals directly, both positively and critically, because HR needs the complete picture — who excelled and deserves recognition, who struggled and may need support, any named conflicts or tensions, and specific developmental suggestions by person or department.
+
+Ground every claim in the source material provided — do not invent names, incidents, or details not present in the data. Where a pattern is about a department rather than a specific person, name the department rather than guessing at individuals.
+
+Be balanced and factual, not punitive. Struggling is not always a performance issue — note context (resourcing, role gaps, leadership changes) where the data suggests it. Where someone is named in a serious negative context (e.g. a described conflict, a departure, a wellbeing concern), state plainly what was reported without embellishing or speculating beyond it, and frame it as something HR should be aware of rather than a verdict.
+
+Use these exact section headers on their own lines:
+WHO STOOD OUT
+WHO STRUGGLED AND WHY
+CONFLICTS AND TENSIONS
+DEPARTMENT PATTERNS
+DEVELOPMENTAL SUGGESTIONS
+
+If a section has nothing substantive to report from the data, write "Nothing notable surfaced in this category for this show" rather than padding it. No markdown. Prose paragraphs separated by blank lines.${TONE_RULE}`;
+
+// ─── Generate ─────────────────────────────────────────────────────────────────
+async function generateOne(name, logId, silent) {
+  const prompt = buildProjectPrompt(name);
+  const lid = logId || `gen-log-${name}`;
+  if (!prompt) {
+    if (!silent) log(lid, `No data found for ${name}`, 'log-err');
+    return false;
+  }
+  const btn = document.getElementById(`gen-btn-${name}`);
+  if (btn) btn.disabled = true;
+  if (!silent) log(lid, 'Generating Full Company report...');
+  try {
+    const company = await callClaude(SYS_COMPANY, prompt);
+    if (!silent) log(lid, 'Generating HODs/Ops report...');
+    const hod = await callClaude(SYS_HOD, prompt);
+    if (!silent) log(lid, 'Generating Executive report...');
+    const exec = await callClaude(SYS_EXEC, prompt);
+    state.reports[name] = { ...(state.reports[name]||{}), company, hod, exec };
+    saveStorage();
+    if (!silent) log(lid, 'Done — reports saved', 'log-ok');
+    if (currentProject === name) renderProject(name);
+    renderDashboard();
+    renderSidebar();
+    const gp = document.getElementById('gen-prog');
+    if (gp) gp.style.width = Math.round(Object.keys(state.reports).length / state.projects.length * 100) + '%';
+    return true;
+  } catch(e) {
+    if (!silent) log(lid, 'Error: ' + e.message, 'log-err');
+    if (btn) btn.disabled = false;
+    return false;
+  }
+}
+
+function buildHRPrompt(name) {
+  const proj = state.projects.find(p => p.name === name);
+  const hrd = HR_SEED[name];
+  if (!hrd) return null;
+  return `Project: ${name}
+Responses: ${proj.count} | Avg experience: ${proj.avgExp}/5
+
+Roles and average experience by department:
+${hrd.roles.map(s => '- ' + s).join('\n')}
+
+Shoutouts and named positive feedback (verbatim from survey free-text):
+${hrd.shoutouts.map(s => '- ' + s).join('\n')}
+
+Open-ended comments (verbatim, may contain named feedback, conflicts, or concerns):
+${hrd.comments.map(s => '- ' + s).join('\n')}
+
+Challenges and roadblocks reported (may reference departments or named issues):
+${hrd.challenges.map(s => '- ' + s).join('\n')}`;
+}
+
+async function generateHR(name) {
+  const prompt = buildHRPrompt(name);
+  const lid = `gen-hr-log-${name}`;
+  if (!prompt) { log(lid, `No HR data available for ${name} yet — only seeded for select projects`, 'log-err'); return; }
+  const btn = document.getElementById(`gen-hr-btn-${name}`);
+  if (btn) btn.disabled = true;
+  log(lid, 'Generating HR/People report — this is restricted content...');
+  try {
+    const hr = await callClaude(SYS_HR, prompt, 2200);
+    state.reports[name] = { ...(state.reports[name]||{}), hr };
+    saveStorage();
+    log(lid, 'Done — report saved', 'log-ok');
+    if (currentProject === name) renderProject(name);
+  } catch(e) {
+    log(lid, 'Error: ' + e.message, 'log-err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function generateAll() {
+  const todo = state.projects.filter(p => !state.reports[p.name] && SEED[p.name]);
+  if (!todo.length) return;
+  const btn = document.getElementById('gen-all-btn');
+  if (btn) btn.disabled = true;
+  // Show the dashboard so progress is visible
+  sw('dashboard');
+  for (let i = 0; i < todo.length; i++) {
+    const p = todo[i];
+    await generateOne(p.name, null, true);
+    await new Promise(r => setTimeout(r, 300));
+  }
+  if (btn) btn.disabled = false;
+}
+
+async function runCrossShow() {
+  const btn = document.getElementById('cs-btn');
+  if (btn) btn.disabled = true;
+  log('cs-log', 'Calling AI for cross-show analysis...');
+  try {
+    const statLines = state.projects.map(p => `${p.name}: exp ${p.avgExp.toFixed(2)}/5, workload ${p.avgWorkload?p.avgWorkload.toFixed(2):'N/A'}/10, ${p.count} responses`).join('\n');
+    const cLines = Object.entries(SEED).map(([n,s]) => `[${n}] ${s.c.slice(0,3).join(' | ')}`).join('\n');
+    const wLines = Object.entries(SEED).map(([n,s]) => `[${n}] ${s.w.slice(0,3).join(' | ')}`).join('\n');
+    const dLines = Object.entries(SEED).map(([n,s]) => `[${n}] ${s.d.slice(0,2).join(' | ')}`).join('\n');
+    state.crossShowHTML = await callClaude(
+      'You analyze cross-show retrospective trends for Fin Design & Effects VFX studio in Sydney and Ballina. Be direct, honest, evidence-based. Reference specific shows where patterns are clearest. No markdown. Plain text with blank lines between paragraphs only.',
+      `${state.projects.length} shows:\n\n${statLines}\n\nRecurring challenges:\n${cLines}\n\nWhat went well:\n${wLines}\n\nDo differently:\n${dLines}\n\nWrite a 550-650 word cross-show analysis covering: 1) Overall portfolio health and sentiment trend 2) Recurring challenges that appear across multiple shows 3) What consistently works well 4) Pipeline and technical patterns 5) Resourcing and workload trends 6) Leadership and supervision patterns 7) Key recommendations for leadership. Be specific — name shows, name patterns, name what needs to change.`,
+      2200
+    );
+    saveStorage();
+    renderCrossShow();
+    log('cs-log', 'Done', 'log-ok');
+  } catch(e) {
+    log('cs-log', 'Error: ' + e.message, 'log-err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ─── CSV ingestion ────────────────────────────────────────────────────────────
+const SCMAP = {'What is your name?':'name','What was your role on the Project?':'role','How would you rate your overall experience on this show?':'experience','How was your workload on the project? (1 = very light, 10 = too much)':'workload','How was your workload on the project?':'workload',"How effective was the show's scheduling and time management?":'scheduling','Did you feel well supported by the production during the project? ':'supported','During the project, did you feel you had a clear pathway to raise concerns or flag issues? ':'concerns_pathway','Did the tools and pipeline support your workflow effectively?':'pipeline','Did this project give you opportunities to learn or grow?':'learn_grow','Were you given the chance to take initiative or contribute ideas?':'initiative','What were your responsibilities on this project?':'responsibilities','Would you like to give a special shout out to anyone while working on the project? (Please list the reason if possible)':'shoutout','How clear and useful was feedback from supervisors or leads?':'supervisor_feedback','What aspects of the show went particularly well for you or your team?':'went_well','What were the biggest challenges or roadblocks you faced during the show?':'challenges','Were there any technical issues that caused delays or frustration?':'tech_issues','Is there anything in the pipeline / technical workflows that you wish you could change that would make your job easier?':'pipeline_changes','Given what you know now, if we could go back and restart the project, what are a few things we could have done differently?':'do_differently','Any further comments?':'comments'};
+const OVMAP = {'What are your responsibilities on the project?':'responsibilities','Please rate your overall experience working on this project':'experience','Could you share some of the highlight moments working on this project?':'went_well','Could you share some of the lowlight moments working on this project?':'challenges','How was your workload on the project? ':'workload','Did you feel supported enough working on this project?':'supported','Were there anyone you enjoyed working with on this project? ':'shoutout','Could you name a few things that worked really well for the project?':'went_well','What are some of the roadblocks you ran into on this project? ':'challenges','Did you learn anything new or develop any skills on this project?':'learn_grow','Given what you know now, if we can go back and restart the project, could you name some things we could do differently?':'do_differently','Additional Comment? ':'comments','Department':'role'};
+
+function parseExp(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  if (/^0\d/.test(s)) { const n = parseInt(s[1]); return isNaN(n) ? null : n; }
+  const d = s.match(/^(\d)\s*-/);
+  if (d) return parseInt(d[1]);
+  const n = parseInt(s);
+  return isNaN(n) ? null : n;
+}
+
+function normalizeCSV(name, text) {
+  const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+  const rows = parsed.data;
+  if (!rows.length) return [];
+  const headers = Object.keys(rows[0]);
+  const isOld = headers.includes('MAPPING') || Object.values(rows[0]).some(v => v === 'Please rate your overall experience working on this project');
+  let cmap = {};
+  let si = 0;
+  if (isOld) {
+    const r0 = rows[0]; si = 1;
+    for (const [col, val] of Object.entries(r0)) {
+      const v = String(val || '').trim();
+      if (v && OVMAP[v]) cmap[col] = OVMAP[v];
+      else if (SCMAP[col]) cmap[col] = SCMAP[col];
+    }
+  } else {
+    for (const col of headers) if (SCMAP[col]) cmap[col] = SCMAP[col];
+  }
+  const out = [];
+  for (let i = si; i < rows.length; i++) {
+    const raw = rows[i];
+    const rec = { project: name };
+    for (const [col, key] of Object.entries(cmap)) {
+      const val = raw[col];
+      if (key === 'experience') { const v = parseExp(val); if (v !== null) rec[key] = v; }
+      else if (key === 'workload') { const v = parseFloat(val); if (!isNaN(v)) rec[key] = v; }
+      else if (val && String(val).trim()) rec[key] = String(val).trim();
+    }
+    if (rec.experience || rec.role) out.push(rec);
+  }
+  return out;
+}
+
+async function handleCSV(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const name = document.getElementById('new-proj-name').value.trim();
+  if (!name) { alert('Enter a project name first.'); return; }
+  const logEl = document.getElementById('add-log');
+  logEl.innerHTML = '';
+  log('add-log', `Reading ${file.name}...`);
+  const text = await file.text();
+  const rows = normalizeCSV(name, text);
+  if (!rows.length) { log('add-log', 'No rows parsed — check CSV format', 'log-err'); return; }
+  const exp = rows.map(r => r.experience).filter(Boolean);
+  const wl = rows.map(r => r.workload).filter(Boolean);
+  const ae = exp.length ? exp.reduce((s,v) => s+v, 0) / exp.length : null;
+  const awl = wl.length ? wl.reduce((s,v) => s+v, 0) / wl.length : null;
+  log('add-log', `${rows.length} responses · exp ${ae?ae.toFixed(2):'N/A'}/5 · workload ${awl?awl.toFixed(2):'N/A'}/10`, 'log-ok');
+  const ss = k => rows.map(r => r[k]).filter(Boolean).slice(0, 12);
+  const expDist = {1:0,2:0,3:0,4:0,5:0};
+  exp.forEach(v => { if (expDist[v] !== undefined) expDist[v]++; });
+  const seedEntry = { e: expDist, w: ss('went_well'), c: ss('challenges'), d: ss('do_differently'), t: ss('tech_issues'), p: ss('pipeline_changes'), s: ss('shoutout') };
+  SEED[name] = seedEntry;
+  state.newSeedText[name] = seedEntry;
+  const proj = { name, isNew: true, avgExp: ae, avgWorkload: awl, count: rows.length };
+  const idx = state.projects.findIndex(p => p.name === name);
+  if (idx >= 0) state.projects[idx] = proj; else state.projects.push(proj);
+  saveStorage();
+  renderSidebar();
+  renderDashboard();
+  log('add-log', 'Generating tiered reports...');
+  await generateOne(name, 'add-log', false);
+  log('add-log', 'Done — click the project name in the sidebar to view reports', 'log-ok');
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+(async () => {
+  await loadStorage();
+  renderSidebar();
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
